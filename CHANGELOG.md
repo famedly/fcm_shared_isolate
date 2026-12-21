@@ -1,3 +1,9 @@
+## 4.0.2
+
+- fix: getToken on iOS fails with `apns_timeout` instead of waiting forever when APNs does not answer
+- fix: keep a token that arrives before `setListeners` and ignore nil tokens
+- fix: answer `requestPermission` on the main thread and call the `willPresent` completion handler
+
 ## 4.0.1
 
 - fix: getToken on iOS waits for the APNs token instead of failing with FCM error 505
