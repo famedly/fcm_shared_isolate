@@ -9,6 +9,7 @@ class FcmSharedIsolate {
   final _msg = <Map<String, Object?>>[];
   void Function(Map<String, Object?>)? _onMessage;
   void Function(String)? _onNewToken;
+  String? _pendingToken;
 
   FcmSharedIsolate() {
     _channel.setMethodCallHandler(handle);
@@ -24,14 +25,20 @@ class FcmSharedIsolate {
         _msg.add(data);
       }
     } else if (call.method == 'token') {
-      final String newToken = call.arguments;
-      _onNewToken?.call(newToken);
+      final newToken = call.arguments as String?;
+      if (newToken == null || newToken.isEmpty) return;
+      final onNewToken = _onNewToken;
+      if (onNewToken != null) {
+        onNewToken(newToken);
+      } else {
+        _pendingToken = newToken;
+      }
     }
   }
 
   /// Returns the FCM token. On iOS this waits until APNs has delivered the
-  /// device token. Later token changes arrive via `onNewToken` in
-  /// `setListeners()`.
+  /// device token, and fails with code `apns_timeout` if it does not arrive
+  /// in time. Later token changes arrive via `onNewToken` in `setListeners()`.
   Future<String?> getToken() async {
     return await _channel.invokeMethod<String>('getToken');
   }
@@ -45,6 +52,11 @@ class FcmSharedIsolate {
     if (onMessage != null) {
       _msg.forEach(onMessage);
       _msg.clear();
+    }
+    final pendingToken = _pendingToken;
+    if (onNewToken != null && pendingToken != null) {
+      _pendingToken = null;
+      onNewToken(pendingToken);
     }
   }
 

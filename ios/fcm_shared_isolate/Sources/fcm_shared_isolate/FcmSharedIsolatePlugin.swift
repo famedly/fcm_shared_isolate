@@ -16,17 +16,23 @@ import FirebaseMessaging
     }
 
     let channel: FlutterMethodChannel
-    private var pendingTokenResults: [FlutterResult] = []
+    private var pendingTokenResults: [UUID: FlutterResult] = [:]
+    private static let apnsTimeout: TimeInterval = 20
 
     public func handle(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
         switch call.method {
         case "getToken":
             Messaging.messaging().delegate = self
             // FCM fails with error 505 before APNs delivers the device token, so the Dart future
-            // stays pending until didRegisterForRemoteNotificationsWithDeviceToken answers it.
+            // waits for didRegisterForRemoteNotificationsWithDeviceToken, which may never come offline.
             if Messaging.messaging().apnsToken == nil {
-                pendingTokenResults.append(result)
+                let id = UUID()
+                pendingTokenResults[id] = result
                 UIApplication.shared.registerForRemoteNotifications()
+                DispatchQueue.main.asyncAfter(deadline: .now() + FcmSharedIsolatePlugin.apnsTimeout) { [weak self] in
+                    guard let pending = self?.pendingTokenResults.removeValue(forKey: id) else { return }
+                    pending(FlutterError(code: "apns_timeout", message: "APNs did not deliver a device token in time", details: nil))
+                }
                 return
             }
             fetchToken(result)
@@ -51,13 +57,15 @@ import FirebaseMessaging
 
                 UNUserNotificationCenter.current().requestAuthorization(
                     options: authOptions,
-                    completionHandler: { [] granted, error in
-                        if let error = error {
-                            result(FlutterError(code: "perm", message: nil, details: error.localizedDescription))
-                            return
-                        }
+                    completionHandler: { granted, error in
+                        DispatchQueue.main.async {
+                            if let error = error {
+                                result(FlutterError(code: "perm", message: nil, details: error.localizedDescription))
+                                return
+                            }
 
-                        result(granted)
+                            result(granted)
+                        }
                     }
                 )
 
@@ -105,19 +113,20 @@ import FirebaseMessaging
 
     public func application(_ application: UIApplication, didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data) {
         Messaging.messaging().apnsToken = deviceToken
-        let results = pendingTokenResults
+        let results = Array(pendingTokenResults.values)
         pendingTokenResults.removeAll()
         if results.isEmpty { return }
         fetchToken { value in results.forEach { $0(value) } }
     }
 
     public func application(_ application: UIApplication, didFailToRegisterForRemoteNotificationsWithError error: Error) {
-        let results = pendingTokenResults
+        let results = Array(pendingTokenResults.values)
         pendingTokenResults.removeAll()
         results.forEach { $0(FcmSharedIsolatePlugin.flutterError(error)) }
     }
 
     public func messaging(_ messaging: Messaging, didReceiveRegistrationToken token: String?) {
+        guard let token = token, !token.isEmpty else { return }
         channel.invokeMethod("token", arguments: token)
     }
     
@@ -130,5 +139,6 @@ import FirebaseMessaging
         if userInfo["google.c.sender.id"] != nil {
             channel.invokeMethod("message", arguments: userInfo)
         }
+        completionHandler([])
     }
 }
