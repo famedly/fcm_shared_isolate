@@ -34,10 +34,27 @@ jobs:
           flutter pub get
           flutter pub publish --dry-run
 
+  ios-tests:
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+      - run: cat .github/workflows/versions.env >> $GITHUB_ENV
+      - uses: famedly/frontend-ci-templates/.github/actions/setup-flutter@v1.3.1
+        with:
+          flutter-version: ${{ env.flutter_version }}
+      - name: Native iOS tests
+        working-directory: example
+        run: |
+          flutter build ios --simulator --debug --config-only
+          cd ios
+          xcodebuild test -workspace Runner.xcworkspace -scheme Runner \
+            -destination 'platform=iOS Simulator,name=iPhone 17' -only-testing:RunnerTests
+
   # Call the publish workflow only when all checks pass and this is a tag push
   call_publish:
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [dart, pub-dev-dry-run]
+    needs: [dart, pub-dev-dry-run, ios-tests]
     permissions:
       contents: write
       id-token: write
