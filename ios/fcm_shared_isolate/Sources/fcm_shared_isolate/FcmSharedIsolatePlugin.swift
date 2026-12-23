@@ -135,10 +135,11 @@ import FirebaseMessaging
         willPresent notification: UNNotification,
         withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void
     ) {
+        // Flutter hands every plugin the same completionHandler and only the first answer counts,
+        // so other plugins' notifications (e.g. flutter_local_notifications) are left for them.
         let userInfo = notification.request.content.userInfo
-        if userInfo["google.c.sender.id"] != nil {
-            channel.invokeMethod("message", arguments: userInfo)
-        }
+        guard userInfo["google.c.sender.id"] != nil else { return }
+        channel.invokeMethod("message", arguments: userInfo)
         completionHandler([])
     }
 }

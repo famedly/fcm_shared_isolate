@@ -1,3 +1,7 @@
+## 4.0.3
+
+- fix: foreground notifications of other plugins (e.g. flutter_local_notifications) are shown on iOS again, 4.0.2 suppressed them
+
 ## 4.0.2
 
 - fix: getToken on iOS fails with `apns_timeout` instead of waiting forever when APNs does not answer
